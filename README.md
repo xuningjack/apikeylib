@@ -1,7 +1,8 @@
 # apikeylib
 Generating sign when access the Internet. (访问网络时签名sign的生成)   
-包括按照map的key排序后value的拼接逻辑。  
-
+包括按照map的key排序后value的拼接逻辑。    
+### 项目架构：
+<img src="architecture.png" alt="项目整体架构图" >
 
 目前提供以下几种签名生成的逻辑：  
 1、request_body(格式如：key1=value1&key2=value2)按照key排序后value拼接。
