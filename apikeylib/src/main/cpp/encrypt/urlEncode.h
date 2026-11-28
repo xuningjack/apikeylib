@@ -1,59 +1,59 @@
-#include <String>
-#include <cassert>
-#include <cctype>
-
 #ifndef APIKEYNATIVELIB_URLENCODE_H
 #define APIKEYNATIVELIB_URLENCODE_H
 
-unsigned char ToHex(unsigned char x) {
-    return x > 9 ? x + 55 : x + 48;
+#include <string>
+
+inline bool IsUnreservedChar(unsigned char ch) {
+    return (ch >= 'A' && ch <= 'Z') ||
+           (ch >= 'a' && ch <= 'z') ||
+           (ch >= '0' && ch <= '9') ||
+           ch == '-' || ch == '_' || ch == '.' || ch == '~';
 }
 
-unsigned char FromHex(unsigned char x) {
-    unsigned char y;
-    if (x >= 'A' && x <= 'Z') y = x - 'A' + 10;
-    else if (x >= 'a' && x <= 'z') y = x - 'a' + 10;
-    else if (x >= '0' && x <= '9') y = x - '0';
-    else
-        assert(0);
-    return y;
+inline unsigned char ToHex(unsigned char x) {
+    return static_cast<unsigned char>(x > 9 ? x + 55 : x + 48);
 }
 
-std::string UrlEncode(const std::string &str) {
-    std::string strTemp = "";
-    size_t length = str.length();
-    for (size_t i = 0; i < length; i++) {
-        if (std::isalnum((unsigned char) str[i]) ||
-            (str[i] == '-') ||
-            (str[i] == '_') ||
-            (str[i] == '.') ||
-            (str[i] == '~'))
-            strTemp += str[i];
-        else if (str[i] == ' ')
-            strTemp += "+";
-        else {
-            strTemp += '%';
-            strTemp += ToHex((unsigned char) str[i] >> 4);
-            strTemp += ToHex((unsigned char) str[i] % 16);
+inline unsigned char FromHex(unsigned char x) {
+    if (x >= 'A' && x <= 'Z') return static_cast<unsigned char>(x - 'A' + 10);
+    if (x >= 'a' && x <= 'z') return static_cast<unsigned char>(x - 'a' + 10);
+    if (x >= '0' && x <= '9') return static_cast<unsigned char>(x - '0');
+    return 0;
+}
+
+inline std::string UrlEncode(const std::string &str) {
+    std::string result;
+    result.reserve(str.size());
+    for (unsigned char ch : str) {
+        if (IsUnreservedChar(ch)) {
+            result.push_back(static_cast<char>(ch));
+        } else if (ch == ' ') {
+            result.push_back('+');
+        } else {
+            result.push_back('%');
+            result.push_back(static_cast<char>(ToHex(ch >> 4)));
+            result.push_back(static_cast<char>(ToHex(ch & 0x0F)));
         }
     }
-    return strTemp;
+    return result;
 }
 
-std::string UrlDecode(const std::string &str) {
-    std::string strTemp = "";
-    size_t length = str.length();
-    for (size_t i = 0; i < length; i++) {
-        if (str[i] == '+') strTemp += ' ';
-        else if (str[i] == '%') {
-            assert(i + 2 < length);
-            unsigned char high = FromHex((unsigned char) str[++i]);
-            unsigned char low = FromHex((unsigned char) str[++i]);
-            strTemp += high * 16 + low;
+inline std::string UrlDecode(const std::string &str) {
+    std::string result;
+    result.reserve(str.size());
+    const size_t length = str.length();
+    for (size_t i = 0; i < length; ++i) {
+        if (str[i] == '+') {
+            result.push_back(' ');
+        } else if (str[i] == '%' && i + 2 < length) {
+            unsigned char high = FromHex(static_cast<unsigned char>(str[++i]));
+            unsigned char low = FromHex(static_cast<unsigned char>(str[++i]));
+            result.push_back(static_cast<char>((high << 4) | low));
+        } else {
+            result.push_back(str[i]);
         }
-        else strTemp += str[i];
     }
-    return strTemp;
+    return result;
 }
 
-#endif //APIKEYNATIVELIB_URLENCODE_H
+#endif // APIKEYNATIVELIB_URLENCODE_H

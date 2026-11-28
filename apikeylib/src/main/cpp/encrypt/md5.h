@@ -66,15 +66,16 @@
   (a) += (b); \
 }
 
-#include <string>
+#include <cstdint>
 #include <cstring>
+#include <string>
 
 using std::string;
 
-/* Define of btye.*/
-typedef unsigned char byte;
 /* Define of byte. */
-typedef unsigned int bit32;
+typedef uint8_t byte;
+/* Define of 32-bit word. */
+typedef uint32_t bit32;
 
 class MD5 {
 public:

@@ -1,40 +1,51 @@
-# Sets the minimum version of CMake required to build the native
-# library. You should either keep the default value or only pass a
-# value of 3.4.0 or lower.
+cmake_minimum_required(VERSION 3.22.1)
 
-cmake_minimum_required(VERSION 3.4.1)
+project(api_helper LANGUAGES CXX)
 
-# Creates and names a library, sets it as either STATIC
-# or SHARED, and provides the relative paths to its source code.
-# You can define multiple libraries, and CMake builds it for you.
-# Gradle automatically packages shared libraries with your APK.
+add_library(
+        api_helper
+        SHARED
+        src/main/cpp/api_helper.cpp
+        src/main/cpp/encrypt/md5.cpp
+)
 
-# add_definitions(-std=c++11 -frtti -fexceptions)
+target_compile_features(api_helper PRIVATE cxx_std_17)
 
-add_library( # Sets the name of the library.
-             api_helper
+target_compile_options(
+        api_helper
+        PRIVATE
+        -Wall
+        -Wextra
+        -fvisibility=hidden
+        -fvisibility-inlines-hidden
+        -ffunction-sections
+        -fdata-sections
+)
 
-             # Sets the library as a shared library.
-             SHARED
+# Only enable sensitive JNI debug logs in Debug builds; strip completely in Release.
+target_compile_definitions(
+        api_helper
+        PRIVATE
+        $<$<CONFIG:Debug>:APIKEY_DEBUG_LOG=1>
+)
 
-             # Provides a relative path to your source file(s).
-             # Associated headers in the same location as their source
-             # file are automatically included.
-             src/main/cpp/api_helper.cpp )
+# Strip unused sections and hide static STL symbols so only JNI_OnLoad is exported.
+target_link_options(
+        api_helper
+        PRIVATE
+        "-Wl,--gc-sections"
+        "-Wl,--exclude-libs,ALL"
+)
 
-# Searches for a specified prebuilt library and stores the path as a
-# variable. Because system libraries are included in the search path by
-# default, you only need to specify the name of the public NDK library
-# you want to add. CMake verifies that the library exists before
-# completing its build.
+# Enforce 16 KB ELF LOAD segment alignment for 64-bit ABIs (Android 15/16+ requirement).
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    target_link_options(api_helper PRIVATE "-Wl,-z,max-page-size=16384")
+endif()
 
-# Specifies libraries CMake should link to your target library. You
-# can link multiple libraries, such as libraries you define in the
-# build script, prebuilt third-party libraries, or system libraries.
+find_library(log-lib log)
 
-target_link_libraries( # Specifies the target library.
-                       api_helper
-
-                       # Links the target library to the log library
-                       # included in the NDK.
-                       log )
+target_link_libraries(
+        api_helper
+        PRIVATE
+        ${log-lib}
+)

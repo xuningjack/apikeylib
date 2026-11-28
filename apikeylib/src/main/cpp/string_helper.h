@@ -1,78 +1,114 @@
-#include <string>
-#include <sstream>
-#include <iostream>
+#ifndef APIKEYNATIVELIB_STRING_HELPER_H
+#define APIKEYNATIVELIB_STRING_HELPER_H
+
 #include <android/log.h>
+#include <jni.h>
+#include <sstream>
+#include <string>
 #include <vector>
-#include <iterator>
 
-#ifndef APIKEYNATIVELIB_PWRD_HELPER_H
-#define APIKEYNATIVELIB_PWRD_HELPER_H
+static const char *const TAG = "jack-jni";
 
-// 定义日志语句
-static const char *TAG = "jack-jni";
-#define LOGI(...) \
-  ((void)__android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__))
-#define LOGW(...) \
-  ((void)__android_log_print(ANDROID_LOG_WARN, PWRDTAG, __VA_ARGS__))
-#define LOGE(...) \
-  ((void)__android_log_print(ANDROID_LOG_ERROR, PWRDTAG, __VA_ARGS__))
-
+#ifdef APIKEY_DEBUG_LOG
+#define LOGI(...) ((void)__android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__))
+#define LOGW(...) ((void)__android_log_print(ANDROID_LOG_WARN, TAG, __VA_ARGS__))
+#define LOGE(...) ((void)__android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__))
+#else
+#define LOGI(...) ((void)0)
+#define LOGW(...) ((void)0)
+#define LOGE(...) ((void)__android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__))
+#endif
 
 // 获取数组的大小
-# define NELEM(x) ((int) (sizeof(x) / sizeof((x)[0])))
+#define NELEM(x) ((int)(sizeof(x) / sizeof((x)[0])))
 
-// 定义转string的方法
 namespace jack {
 
-    static void split_string(const std::string &s, std::vector<std::string> &v,
-                             const std::string &c) {
-        std::string::size_type pos1, pos2;
-        pos2 = s.find(c);
-        pos1 = 0;
-        while (std::string::npos != pos2) {
+    inline void split_string(const std::string &s,
+                             std::vector<std::string> &v,
+                             const std::string &delimiter) {
+        if (delimiter.empty()) {
+            if (!s.empty()) {
+                v.push_back(s);
+            }
+            return;
+        }
+        std::string::size_type pos1 = 0;
+        std::string::size_type pos2 = s.find(delimiter);
+        while (pos2 != std::string::npos) {
             v.push_back(s.substr(pos1, pos2 - pos1));
-
-            pos1 = pos2 + c.size();
-            pos2 = s.find(c, pos1);
+            pos1 = pos2 + delimiter.size();
+            pos2 = s.find(delimiter, pos1);
         }
         if (pos1 != s.length()) {
             v.push_back(s.substr(pos1));
         }
     }
 
-    static std::string jstring_to_str(JNIEnv *env, jstring jstr) {
-        char *rtn = NULL;
-        jclass clsstring = env->FindClass("java/lang/String");
-        jstring urlencode = env->NewStringUTF("UTF-8");
-        jmethodID mid = env->GetMethodID(clsstring, "getBytes", "(Ljava/lang/String;)[B");
-        jbyteArray barr = (jbyteArray) env->CallObjectMethod(jstr, mid, urlencode);
-        jsize alen = env->GetArrayLength(barr);
-        jbyte *ba = env->GetByteArrayElements(barr, JNI_FALSE);
-
-        if (alen > 0) {
-            rtn = (char *) malloc(alen + 1);
-            memcpy(rtn, ba, alen);
-            rtn[alen] = 0;
+    /**
+     * 安全地将 jstring 转为标准 UTF-8 std::string：
+     * - 防御 nullptr，避免空指针导致 JNI 崩溃
+     * - 通过 String.getBytes("UTF-8") 保持与 JVM 侧标准 UTF-8（含 4 字节 Emoji）字节级一致
+     * - 完整释放所有 JNI LocalRef，避免高并发/批量调用时触发局部引用表溢出
+     */
+    inline std::string jstring_to_str(JNIEnv *env, jstring jstr) {
+        if (env == nullptr || jstr == nullptr) {
+            return "";
         }
-        env->ReleaseByteArrayElements(barr, ba, 0);
-        std::string stemp = (rtn == NULL) ? "" : std::string(rtn);
-        free(rtn);
-        return stemp;
+
+        jclass clsString = env->FindClass("java/lang/String");
+        if (clsString == nullptr) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            return "";
+        }
+
+        jmethodID mid = env->GetMethodID(clsString, "getBytes", "(Ljava/lang/String;)[B");
+        if (mid == nullptr) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            env->DeleteLocalRef(clsString);
+            return "";
+        }
+
+        jstring charset = env->NewStringUTF("UTF-8");
+        if (charset == nullptr) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            env->DeleteLocalRef(clsString);
+            return "";
+        }
+
+        auto byteArray = static_cast<jbyteArray>(env->CallObjectMethod(jstr, mid, charset));
+        env->DeleteLocalRef(charset);
+        env->DeleteLocalRef(clsString);
+
+        if (env->ExceptionCheck() || byteArray == nullptr) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            if (byteArray != nullptr) env->DeleteLocalRef(byteArray);
+            return "";
+        }
+
+        const jsize length = env->GetArrayLength(byteArray);
+        std::string result;
+        if (length > 0) {
+            jbyte *bytes = env->GetByteArrayElements(byteArray, nullptr);
+            if (bytes != nullptr) {
+                result.assign(reinterpret_cast<const char *>(bytes), static_cast<size_t>(length));
+                env->ReleaseByteArrayElements(byteArray, bytes, JNI_ABORT);
+            }
+        }
+        env->DeleteLocalRef(byteArray);
+        return result;
     }
 
-    static std::string string_vector_2_string(std::vector<std::string> v) {
+    inline std::string string_vector_2_string(const std::vector<std::string> &v) {
         std::ostringstream oss;
-        if (!v.empty()) {
-            std::vector<std::string>::iterator it;
-            for (it = v.begin(); it < v.end(); it++) {
-                oss << it->c_str();
-                if (it != v.end() - 1) {
-                    oss << ", ";
-                }
+        for (size_t i = 0; i < v.size(); ++i) {
+            oss << v[i];
+            if (i + 1 < v.size()) {
+                oss << ", ";
             }
         }
         return oss.str();
     }
 }
 
-#endif //APIKEYNATIVELIB_PWRD_HELPER_H
+#endif // APIKEYNATIVELIB_STRING_HELPER_H

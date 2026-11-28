@@ -196,23 +196,25 @@ class Base64 {
   }
 
   static int DecodedLength(const char *in, size_t in_length) {
+    if (in == nullptr || in_length == 0) return 0;
     int numEq = 0;
 
     const char *in_end = in + in_length;
-    while (*--in_end == '=') ++numEq;
+    while (in_end > in && *--in_end == '=') ++numEq;
 
-    return ((6 * in_length) / 8) - numEq;
+    return static_cast<int>(((6 * in_length) / 8) - numEq);
   }
 
   static int DecodedLength(const std::string &in) {
+    if (in.empty()) return 0;
     int numEq = 0;
-    int n = in.size();
+    const size_t n = in.size();
 
-    for (std::string::const_reverse_iterator it = in.rbegin(); *it == '='; ++it) {
+    for (std::string::const_reverse_iterator it = in.rbegin(); it != in.rend() && *it == '='; ++it) {
       ++numEq;
     }
 
-    return ((6 * n) / 8) - numEq;
+    return static_cast<int>(((6 * n) / 8) - numEq);
   }
 
   inline static int EncodedLength(size_t length) {
