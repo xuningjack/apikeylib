@@ -128,7 +128,7 @@ apikeylib/
 
 结合当前主流 Android 系统市场分布与 Google Play 政策（Android 16 占主导、Android 15/14 构筑核心存量、API 21+ 覆盖全球约 **99.9%** 活跃原生设备），项目从构建链到 Native 层进行了全面现代化适配：
 
-| 维度 | 升级后方案 | 解决的兼容性与安全问题 |
+| 设计维度 | 升级后方案 | 解决的兼容性与安全问题 |
 | :--- | :--- | :--- |
 | **SDK 版本矩阵** | `minSdk = 21` / `compileSdk = 36` / `targetSdk = 36` | 覆盖 Android 5.0 ~ Android 16/17 全部主流原生设备，满足 Google Play 最新 targetSdk 要求 |
 | **16 KB 内存页大小** | NDK `r29` + `-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON` + `-Wl,-z,max-page-size=16384` + `useLegacyPackaging = false` | 满足 Android 15/16+ 新一代 64 位设备（16 KB Page Size）强制要求，避免 `dlopen` 崩溃 |
